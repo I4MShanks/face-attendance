@@ -1,6 +1,7 @@
 """Face attendance. Run:  python app.py   then open http://localhost:8000"""
 import csv
 import io
+import re
 import secrets
 import sqlite3
 import sys
@@ -12,7 +13,7 @@ from pathlib import Path
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -21,7 +22,7 @@ import db
 from face import FaceEngine, PhotoError
 from scan import AttendanceScan, EnrolScan
 
-HERE = Path(__file__).parent
+WEB = Path(__file__).parent / "docs"
 db.init()
 engine = FaceEngine()
 lock = threading.Lock()          # the models handle one frame at a time
@@ -265,10 +266,12 @@ async def no_cache(request: Request, call_next):
 
 @app.get("/")
 def index():
-    return FileResponse(HERE / "static" / "index.html")
+    # docs/ is also the public website, which runs without a server. Drop its extra scripts here.
+    page = (WEB / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(re.sub(r"<!-- website only.*?<!-- end website only -->\n", "", page, flags=re.S))
 
 
-app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+app.mount("/", StaticFiles(directory=WEB), name="web")
 
 if __name__ == "__main__":
     if "--reset-pin" in sys.argv:

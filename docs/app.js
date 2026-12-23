@@ -5,9 +5,11 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const day = t => new Date(t).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const clock = t => t ? t.slice(11, 16) : "";
 const word = s => s ? s[0].toUpperCase() + s.slice(1) : "Absent";
+const onWebsite = typeof localApi === "function";     // no Python server: everything runs in this page
 let state = {}, stopView = () => {};
 
 async function api(method, url, body, raw) {
+  if (onWebsite) return localApi(method, url, body);
   let r;
   try {
     r = await fetch(url, { method, body: raw ? body : body && JSON.stringify(body), headers: body ? { "Content-Type": raw ? "image/jpeg" : "application/json" } : {} });
@@ -57,7 +59,12 @@ async function camera(host, url, onView) {
   }
   if (!on) { stop(); return { cam, stop }; }
   video.srcObject = stream; await video.play().catch(() => {});
-  const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
+  if (onWebsite) {
+    try { await Engine.load(f => on && onView({ state: "loading", text: "Getting ready", detail: f < 1 ? `Downloading the face models, ${Math.round(f * 100)}%` : "Starting the face models" })); }
+    catch (e) { onView({ state: "error", text: "Can't scan yet", detail: e.message }); return { cam, stop }; }
+    if (!on) return { cam, stop };
+  }
+  const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true });
   (async () => {
     while (on) {
       const t0 = performance.now();
@@ -66,7 +73,7 @@ async function camera(host, url, onView) {
         const vw = video.videoWidth, vh = video.videoHeight, w = Math.min(vw, vh * 4 / 3), h = Math.min(vh, vw * 3 / 4);
         canvas.width = 640; canvas.height = 480;
         ctx.drawImage(video, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, 640, 480);
-        const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", .88));
+        const blob = onWebsite ? canvas : await new Promise(r => canvas.toBlob(r, "image/jpeg", .88));
         const target = url();
         try {
           const v = await api("POST", target, blob, true);
@@ -93,7 +100,7 @@ async function camera(host, url, onView) {
 function gate() {
   const first = !state.has_pin;
   app.innerHTML = `<form class="gate"><h1>${first ? "Create a teacher PIN" : "Enter the teacher PIN"}</h1>
-    <p class="soft">${first ? "The PIN protects the student list and the attendance records. Use 4 to 12 digits, and write it down." : "The PIN opens the student list and the attendance records."}</p>
+    <p class="soft">${first ? "The PIN protects the student list and the attendance records. Use 4 to 12 digits, and write it down." + (onWebsite ? " Faces and records are saved only in this browser. Nothing is uploaded." : "") : "The PIN opens the student list and the attendance records."}</p>
     <label>PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" title="4 to 12 digits" required autofocus autocomplete="off"></label>
     <div class="error" role="alert"></div>
     <button>${first ? "Create PIN" : "Open"}</button>
@@ -156,11 +163,17 @@ async function classPage(id) {
   const count = k => rows.filter(r => (r.status || "absent") === k).length;
   shell("classes", `<div class="head"><div><h1>${esc(s.title)}</h1>
       <p class="soft">${day(s.started_at)}, ${clock(s.started_at)}${s.ended_at ? " to " + clock(s.ended_at) : ", still open"}. ${count("present")} present, ${count("late")} late, ${count("absent")} absent.</p></div>
-      <a class="button" href="/api/sessions/${s.id}/csv" download>Download CSV</a></div>
+      <button id="csv">Download CSV</button></div>
     <div class="wide"><table class="register"><thead><tr><th class="id">ID number</th><th>Name</th><th>Status</th><th>Time</th><th>Marked by</th><th></th></tr></thead><tbody>
     ${rows.map(r => `<tr><td class="id">${esc(r.roll)}</td><td class="name">${esc(r.name)}</td><td class="${r.status || "absent"}">${word(r.status)}</td><td>${clock(r.at)}</td><td>${esc(r.method === "face" ? "Face" : r.method === "teacher" ? "Teacher" : "")}</td>
       <td class="act"><button class="plain ${r.status ? "danger" : ""}" data-id="${r.id}" data-on="${r.status ? 1 : ""}">${r.status ? "Remove mark" : "Mark present"}</button></td></tr>`).join("")}
     </tbody></table></div>`);
+  $("#csv").onclick = guard(async () => {
+    const url = `/api/sessions/${s.id}/csv`, a = document.createElement("a");
+    a.href = onWebsite ? URL.createObjectURL(new Blob(["\ufeff" + await api("GET", url)], { type: "text/csv" })) : url;
+    a.download = `attendance_${s.started_at.slice(0, 10)}_${s.id}.csv`;
+    a.click();
+  });
   app.querySelectorAll("[data-id]").forEach(b => b.onclick = guard(async () => {
     await api(b.dataset.on ? "DELETE" : "PUT", `/api/sessions/${s.id}/marks/${b.dataset.id}`); await classPage(id);
   }));
@@ -175,7 +188,7 @@ async function students() {
     <section id="panel"><h2 style="margin-bottom:18px">Add a student</h2><form>
       <label>Name<input name="name" maxlength="80" required autocomplete="off"></label>
       <label>ID number<input name="roll" maxlength="40" required autocomplete="off"></label>
-      <label class="check"><input type="checkbox" name="consent" required><span>The student agrees to have their face scanned. The app stores a numeric faceprint on this computer, not a photo. Deleting the student erases it.</span></label>
+      <label class="check"><input type="checkbox" name="consent" required><span>The student agrees to have their face scanned. The app stores a numeric faceprint ${onWebsite ? "in this browser" : "on this computer"}, not a photo. Deleting the student erases it.</span></label>
       <div class="error" role="alert"></div><button>Scan face</button></form></section></div>`);
   const scan = async ({ id }, name) => {
     $("#panel").innerHTML = `<h2>${esc(name)}</h2><div id="cam" style="margin:14px 0"></div><p id="say" aria-live="polite" style="font-size:21px;font-weight:700;min-height:2.9em">Starting camera</p><div class="bar"><i></i></div><button class="plain" id="cancel" style="margin-top:14px">Cancel</button>`;
@@ -274,3 +287,4 @@ async function go() {
 }
 addEventListener("hashchange", go);
 go();
+if (onWebsite) Engine.load().catch(() => {});   // start downloading early; errors show when the camera opens

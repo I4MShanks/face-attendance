@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-MODELS = Path(__file__).parent / "models"
+MODELS = Path(__file__).parent / "docs" / "models"
 WORK_WIDTH = 640
 
 

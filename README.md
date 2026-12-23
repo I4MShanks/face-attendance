@@ -1,10 +1,22 @@
 # Face attendance
 
-Students look at one shared laptop, turn their head when asked, and get marked present. Everything runs on that laptop. After the first install it works without internet.
+Students look at one shared laptop, turn their head when asked, and get marked present. Faces are recognised on that laptop and never uploaded.
 
-## Start it
+**Try it online: https://i4mshanks.github.io/face-attendance/**
 
-You need Python 3.10 or newer and a webcam.
+There are two versions with the same screens and the same matching rules:
+
+| | Website | Python app |
+|---|---|---|
+| Setup | None. Open the link | Python 3.10 or newer |
+| Records are kept in | That browser only | `attendance.db` on the laptop |
+| Teacher PIN | Hides the teacher pages, but can be bypassed with developer tools | Checked by the server |
+
+On the website, clearing the browser's site data erases every student and record, so download the CSV after each class.
+
+## Start the Python app
+
+You need Python 3.10 or newer and a webcam. After the first install it works without internet.
 
 - **Windows:** unzip the folder, then double-click `start_windows.bat`.
 - **Mac or Linux:** run `sh start_mac_linux.sh` in the folder.
@@ -34,15 +46,18 @@ Forgot the PIN? Stop the app and run `.venv\Scripts\python app.py --reset-pin` (
 | `scan.py` | Attendance and enrolment steps, with tunable settings at the top |
 | `db.py` | Storage |
 | `app.py` | Web server, PIN, CSV |
-| `static/` | The screens |
+| `docs/` | The screens, and the website (GitHub Pages serves this folder) |
+| `docs/engine.js` | `face.py` for the browser |
+| `docs/local.js` | `scan.py`, `db.py` and `app.py` for the browser |
+| `docs/models/` | The two face models, used by both versions |
 
 ## Limits
 
 - **Video replay.** A video of the right person turning their head can sometimes pass, and someone picking clips to match the prompts could pass. Stopping that needs a depth or infrared camera, or a trained anti-spoofing model.
 - **Lookalikes.** Identical twins may be confused.
 - **Lighting.** Strong backlight and very dark rooms cause misses.
-- **Privacy.** Faceprints are biometric data. They are stored unencrypted in `attendance.db`, so protect that file. Get each person's agreement, offer a non-face option (the teacher can mark by hand), and delete the data when the demo ends.
+- **Privacy.** Faceprints are biometric data. They are stored unencrypted, in `attendance.db` or in the browser's storage, so protect the laptop. Get each person's agreement, offer a non-face option (the teacher can mark by hand), and delete the data when the demo ends.
 
 ## Credits
 
-YuNet (MIT) and SFace (Apache 2.0) come from the OpenCV Zoo. The font is Schibsted Grotesk (SIL OFL).
+YuNet (MIT) and SFace (Apache 2.0) come from the OpenCV Zoo. The website runs them with ONNX Runtime Web (MIT). The font is Schibsted Grotesk (SIL OFL).
