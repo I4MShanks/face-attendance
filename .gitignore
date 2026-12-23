@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+
+# Faceprints and attendance records: never commit these
+*.db
+*.db-*
+*.csv
